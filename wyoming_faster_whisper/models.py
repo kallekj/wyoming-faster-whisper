@@ -22,6 +22,9 @@ from .const import (
     LT_AUSYS_REVISION,
     PARAKEET_AUTO_LANGUAGES,
     PARAKEET_LANGUAGES,
+    PIANISSIMO_SV_LANGUAGES,
+    PIANISSIMO_SV_MODEL,
+    PIANISSIMO_SV_REVISION,
     QWEN3_ASR_LANGUAGES,
     QWEN3_ASR_MODEL,
     QWEN3_ASR_REVISION,
@@ -372,10 +375,16 @@ class ModelLoader:
             quantization = self.onnx_quantization
             if (
                 (quantization is None)
-                and (model in (LT_AUSYS_MODEL, CANARY_MODEL))
+                and (model in (LT_AUSYS_MODEL, CANARY_MODEL, PIANISSIMO_SV_MODEL))
                 and not is_gpu(self.device)
             ):
                 quantization = "int8"
+
+            revision = None
+            if model == LT_AUSYS_MODEL:
+                revision = LT_AUSYS_REVISION
+            elif model == PIANISSIMO_SV_MODEL:
+                revision = PIANISSIMO_SV_REVISION
 
             return OnnxAsrTranscriber(
                 model,
@@ -383,7 +392,7 @@ class ModelLoader:
                 local_files_only=local_files_only,
                 device=self.device,
                 quantization=quantization,
-                revision=LT_AUSYS_REVISION if model == LT_AUSYS_MODEL else None,
+                revision=revision,
             )
 
         if stt_library == SttLibrary.TRANSFORMERS:
@@ -531,8 +540,14 @@ def library_languages(
 
     if stt_library == SttLibrary.ONNX_ASR:
         # Default models chosen per language in guess_model: GigaAM for
-        # Russian, LT_ausys for Lithuanian, Canary for the rest of its 25.
-        return GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES | CANARY_LANGUAGES
+        # Russian, LT_ausys for Lithuanian, Pianissimo for Swedish, Canary for
+        # the rest of its 25.
+        return (
+            GIGAAM_LANGUAGES
+            | LT_AUSYS_LANGUAGES
+            | PIANISSIMO_SV_LANGUAGES
+            | CANARY_LANGUAGES
+        )
 
     if stt_library == SttLibrary.FUNASR:
         return SENSE_VOICE_LANGUAGES
@@ -598,6 +613,11 @@ def guess_stt_library(
                 # Prefer LT_ausys (a Lithuanian transducer) via onnx-asr: on a
                 # CPU ~19x faster per command than the Lithuanian Whisper
                 # fine-tune, and more accurate. Numbers in guess_model.
+                return SttLibrary.ONNX_ASR
+
+            if (base == "sv") and has_onnx_asr:
+                # Prefer Pianissimo (a Swedish Parakeet v3 FastConformer-TDT
+                # fine-tune) via onnx-asr.
                 return SttLibrary.ONNX_ASR
 
             if (base == "en") and has_sherpa:
@@ -728,6 +748,9 @@ def guess_model(
             # Whisper pays a fixed 30 s window per utterance, which on a CPU
             # is the 3.5 s; a transducer processes only the audio it is given.
             return LT_AUSYS_MODEL
+
+        if base == "sv":
+            return PIANISSIMO_SV_MODEL
 
         if (base != "ru") and (base in CANARY_LANGUAGES):
             return CANARY_MODEL

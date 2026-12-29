@@ -25,6 +25,9 @@ from wyoming_faster_whisper.const import (
     LT_AUSYS_REVISION,
     PARAKEET_AUTO_LANGUAGES,
     PARAKEET_LANGUAGES,
+    PIANISSIMO_SV_LANGUAGES,
+    PIANISSIMO_SV_MODEL,
+    PIANISSIMO_SV_REVISION,
     QWEN3_ASR_LANGUAGES,
     QWEN3_ASR_MODEL,
     QWEN3_ASR_REVISION,
@@ -73,6 +76,7 @@ def _guess(preferred, language, model=None, **avail):
         ("en", SttLibrary.SHERPA),
         ("ru", SttLibrary.ONNX_ASR),
         ("lt", SttLibrary.ONNX_ASR),
+        ("sv", SttLibrary.ONNX_ASR),
         # Parakeet v3 where its own language detection was measured reliable.
         ("de", SttLibrary.SHERPA),
         ("pl", SttLibrary.SHERPA),
@@ -103,6 +107,13 @@ def test_auto_lithuanian_falls_back_when_onnx_asr_missing() -> None:
     )
 
 
+def test_auto_swedish_falls_back_when_onnx_asr_missing() -> None:
+    # sv would route to Pianissimo via onnx-asr, but the extra isn't installed.
+    assert (
+        _guess(SttLibrary.AUTO, "sv", has_onnx_asr=False) == SttLibrary.FASTER_WHISPER
+    )
+
+
 def test_onnx_asr_default_model_is_lt_ausys_for_lithuanian_only() -> None:
     # The backend's default is GigaAM (Russian); Lithuanian gets LT_ausys.
     # Keyed on the base language, so a hand-typed "lt-LT" routes the same.
@@ -112,6 +123,14 @@ def test_onnx_asr_default_model_is_lt_ausys_for_lithuanian_only() -> None:
         assert (
             guess_model(SttLibrary.ONNX_ASR, language, is_arm=False) == "gigaam-v2-rnnt"
         )
+
+
+def test_onnx_asr_default_model_is_pianissimo_for_swedish_only() -> None:
+    # Keyed on the base language, so a hand-typed "sv-SE" routes the same.
+    assert guess_model(SttLibrary.ONNX_ASR, "sv", is_arm=False) == PIANISSIMO_SV_MODEL
+    assert (
+        guess_model(SttLibrary.ONNX_ASR, "sv-SE", is_arm=False) == PIANISSIMO_SV_MODEL
+    )
 
 
 @pytest.mark.parametrize("language", ["bg", "sk", "sk-SK", "de", "en", "uk"])
@@ -533,6 +552,26 @@ def test_onnx_quantization_overrides_the_lt_ausys_default(monkeypatch) -> None:
     assert kwargs["revision"] == LT_AUSYS_REVISION
 
 
+def test_pianissimo_is_pinned_and_loads_int8_on_cpu(monkeypatch) -> None:
+    kwargs = _onnx_asr_kwargs(monkeypatch, PIANISSIMO_SV_MODEL)
+    assert kwargs["revision"] == PIANISSIMO_SV_REVISION
+    assert kwargs["quantization"] == "int8"
+
+
+def test_pianissimo_keeps_fp32_on_gpu(monkeypatch) -> None:
+    kwargs = _onnx_asr_kwargs(monkeypatch, PIANISSIMO_SV_MODEL, device="cuda")
+    assert kwargs["quantization"] is None
+    assert kwargs["revision"] == PIANISSIMO_SV_REVISION
+
+
+def test_onnx_quantization_overrides_the_pianissimo_default(monkeypatch) -> None:
+    kwargs = _onnx_asr_kwargs(
+        monkeypatch, PIANISSIMO_SV_MODEL, onnx_quantization="int4"
+    )
+    assert kwargs["quantization"] == "int4"
+    assert kwargs["revision"] == PIANISSIMO_SV_REVISION
+
+
 def test_canary_loads_int8_on_cpu(monkeypatch) -> None:
     kwargs = _onnx_asr_kwargs(monkeypatch, CANARY_MODEL)
     assert kwargs["quantization"] == "int8"
@@ -700,7 +739,10 @@ def test_auto_does_not_report_qwen3_only_languages() -> None:
     [
         (
             SttLibrary.ONNX_ASR,
-            GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES | CANARY_LANGUAGES,
+            GIGAAM_LANGUAGES
+            | LT_AUSYS_LANGUAGES
+            | PIANISSIMO_SV_LANGUAGES
+            | CANARY_LANGUAGES,
         ),
         (SttLibrary.FUNASR, SENSE_VOICE_LANGUAGES),
         (SttLibrary.SHERPA, PARAKEET_LANGUAGES),
@@ -918,11 +960,19 @@ def test_unsupported_language_warns(language, caplog) -> None:
 
 def test_auto_reports_lithuanian_through_onnx_asr() -> None:
     # lt is reported either way (Whisper has a token for it); this pins the
-    # explicit backend's list, which now has two default models behind it.
+    # explicit backend's list, which now has multiple default models behind it.
     assert "lt" in _languages(has_onnx_asr=True)
     assert _languages(SttLibrary.ONNX_ASR) == (
-        GIGAAM_LANGUAGES | LT_AUSYS_LANGUAGES | CANARY_LANGUAGES
+        GIGAAM_LANGUAGES
+        | LT_AUSYS_LANGUAGES
+        | PIANISSIMO_SV_LANGUAGES
+        | CANARY_LANGUAGES
     )
+
+
+def test_auto_reports_swedish_through_onnx_asr() -> None:
+    assert "sv" in _languages(has_onnx_asr=True)
+    assert "sv" in _languages(SttLibrary.ONNX_ASR)
 
 
 @pytest.mark.parametrize("memory_bytes", [CANARY_MIN_MEMORY_BYTES, None])

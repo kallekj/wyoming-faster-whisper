@@ -247,6 +247,15 @@ LT_AUSYS_MODEL = "RobertasTa/lt-ausys"
 LT_AUSYS_REVISION = "caad00f466c904d9dbfd20d3b7ffc6f0b2fed289"
 LT_AUSYS_LANGUAGES = {"lt"}
 
+# For Swedish the onnx-asr backend defaults to Pianissimo instead: Klang AI's
+# fine-tune of NVIDIA Parakeet v3 (FastConformer-TDT, CC-BY-4.0) exported to
+# ONNX. Swedish-only.
+PIANISSIMO_SV_MODEL = "KlangAI/pianissimo-sv-onnx"
+# Pinned, so a later push to that repository cannot change what Swedish users
+# download without a review here.
+PIANISSIMO_SV_REVISION = "3857ecfa28d517077168d4a4f6ce0fc8dd8e7386"
+PIANISSIMO_SV_LANGUAGES = {"sv"}
+
 # qwen3-asr's default: Qwen3-ASR-0.6B exported to ONNX with int4 weights and a
 # merged decoder, so the biasing prompt's KV cache is reusable.
 QWEN3_ASR_MODEL = "rhasspy/qwen3-asr-0.6b-onnx-int4-merged"
